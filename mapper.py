@@ -87,13 +87,13 @@ def alive_check(targets):
     return alive_ips
 
 def scan(alive_ips, port_list):
-    ports_dict = {str(ip): [] for ip in alive_ips}
+    ports_dict = {str(ip): {} for ip in alive_ips}
     for ip in alive_ips:
         print(f"[# Scanning Target]--- {ip}")
         for port in port_list:
             result = scan_ports(ip, port)
             if result is True:
-                ports_dict[str(ip)].append(port)
+                ports_dict[str(ip)][port] = {}
     return(ports_dict)
 
 def scan_ports(ip, port):
