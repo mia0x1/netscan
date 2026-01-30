@@ -1,0 +1,161 @@
+# --- Imports ---
+
+import argparse
+import ipaddress
+import socket
+import subprocess
+
+# --- Target parsing and validation ---
+
+def validate_targets(subnet=None, ip_range=None, host=None):
+    if subnet is not None:
+        try:
+            targets = ipaddress.ip_network(subnet, strict=False)
+            
+        except ValueError as e:
+            raise ValueError(f"Invalid CIDR: {e}")
+        
+        if targets.version != 4:
+            raise ValueError("Please enter a valid IPv4 Subnet")
+        
+        return targets.hosts()
+
+    elif ip_range is not None:
+        try:
+            split_range = ip_range.split("-")
+            start_ip = ipaddress.IPv4Address(split_range[0])
+            end_ip = ipaddress.IPv4Address(split_range[1])
+            targets = (ipaddress.IPv4Address(i) for i in range(int(start_ip), int(end_ip + 1)))
+        except ValueError as e:
+            raise ValueError(f"Invalid IP range: {e}")
+        
+        return targets
+    
+    else:
+        try:
+            targets = [ipaddress.IPv4Address(host)]
+        except ValueError as e:
+            raise ValueError(f"Invalid host address: {e}")
+        
+        return targets
+
+def validate_ports(ports_input):
+    port_list = []
+    if "-" in ports_input:
+        try:
+            split_ports = ports_input.split("-", 1)
+            start_port = int(split_ports[0])
+            if not (1 <= start_port <= 65535):
+                raise ValueError(f"Port {start_port} out of range (1-65535)")
+            end_port = int(split_ports[1])
+            if not (1 <= end_port <= 65535):
+                raise ValueError(f"Port {end_port} out of range (1-65535)")
+            if start_port > end_port:
+                raise ValueError(f"Start port {start_port} is greater than end port {end_port}")
+            
+            for port in range(start_port, end_port + 1):
+                port_list.append(port)
+            #port_list = (i for i in range(start_port, end_port + 1))
+        except ValueError as e:
+            raise ValueError(f"Invalid Port range: {e}")
+        return port_list
+    elif "," in ports_input:
+        try:
+            split_ports = ports_input.split(",")
+            for port in split_ports:
+                if not (1 <= int(port) <= 65535):
+                    raise ValueError(f"Port {port} out of range (1-65535)")
+            for port in split_ports:
+                port_list.append(int(port))
+        except ValueError as e:
+            raise ValueError(f"Invalid Port list: {e}")
+        return port_list
+    else:
+        raise ValueError(f"Invalid ports specification:'{ports_input}'. Expected 'start-end' or 'p1,p2,p3...'")
+
+# --- Discovery / Scanning ---
+
+def alive_check(targets):
+    alive_ips = []
+    for ip in targets:
+        res = subprocess.run(['ping', '-c1', '-i0.1', '-t1', str(ip)], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        if res.returncode == 0:
+            print(f"{ip} is responding")
+            alive_ips.append(ip)
+        else:
+            print(f"{ip} is not responding")
+    return alive_ips
+
+def scan(alive_ips, port_list):
+    ports_dict = {str(ip): [] for ip in alive_ips}
+    for ip in alive_ips:
+        print(f"[# Scanning Target]--- {ip}")
+        for port in port_list:
+            result = scan_ports(ip, port)
+            if result is True:
+                ports_dict[str(ip)].append(port)
+    return(ports_dict)
+
+def scan_ports(ip, port):
+    try:
+        s = socket.socket()
+        s.settimeout(0.5)
+        result = s.connect_ex((str(ip),port))
+        if result == 0:
+            return True # Return True if port is open
+    except Exception as e:
+        print(e)
+
+# --- Output ---
+
+def print_result(ports_dict):
+    print("\n### Results ###")
+    for key, values in ports_dict.items():
+        print("HOST", key)
+        print("OPEN PORTS")
+        for v in values:
+            print(v)
+        print("\n")
+# --- CLI  / parser ---
+
+def build_parser():
+    parser = argparse.ArgumentParser(description=f"Mandatory: Enter a valid IPv4 Subnet, a range of IP addresses or a single host ip. A port range is optional, per default well-known ports (1-1023 will be scanned.)")
+    
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument('-s', '--subnet', type=str, help='A valid IPv4 Subnet in CIDR notatio, i.e. 10.10.1.0/24')
+    group.add_argument('-r', '--range', dest='ip_range', type=str, help='A valid IPv4 Range')
+    group.add_argument('-H', '--host', type=str, help='A single host IP')
+
+    parser.add_argument('-p', '--ports', type=str, default="1-1023", help='Optional: range of valid ports (from 1 to 65535, i.e. 1-80)')
+    parser.add_argument('-u', '--udp', action='store_true')
+
+    return parser
+
+def main():
+    parser = build_parser()
+    args = parser.parse_args()
+
+    print("### mapper.py is starting ###\n")
+ 
+    print("### Starting target alive checks ###\n")
+
+    if args.subnet is not None:
+        targets = validate_targets(subnet=args.subnet)            
+    elif args.ip_range is not None:
+        targets = validate_targets(ip_range=args.ip_range)   
+    else:
+        targets = validate_targets(host=args.host)
+
+    port_list = validate_ports(args.ports)
+
+    alive_ips = alive_check(targets)
+
+    print("\n### Scanning ports in alive targets ###\n")
+
+    results = scan(alive_ips, port_list)
+    print(results)
+    
+    print_result(results)
+
+if __name__ == "__main__":
+    main()
