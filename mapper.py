@@ -5,6 +5,8 @@ import ipaddress
 import socket
 import subprocess
 
+from tabulate import tabulate
+
 # --- Target parsing and validation ---
 
 def validate_targets(subnet=None, ip_range=None, host=None):
@@ -82,8 +84,6 @@ def alive_check(targets):
         if res.returncode == 0:
             print(f"{ip} is responding")
             alive_ips.append(ip)
-        else:
-            print(f"{ip} is not responding")
     return alive_ips
 
 def scan(alive_ips, port_list):
@@ -108,14 +108,35 @@ def scan_ports(ip, port):
 
 # --- Output ---
 
-def print_result(ports_dict):
-    print("\n### Results ###")
-    for key, values in ports_dict.items():
-        print("HOST", key)
-        print("OPEN PORTS")
-        for v in values:
-            print(v)
-        print("\n")
+def print_summary(ports_dict):
+    print("\n### Result summary ###\n")
+    
+    headers = ["HOST", "OPEN PORTS"]
+    rows = []
+
+    for host, ports_map in ports_dict.items():
+        ports = sorted(ports_map.keys())
+        ports_str = ", ".join(map(str, ports)) if ports else "-"
+        rows.append((host, ports_str))
+        
+    create_table(headers, rows)
+
+def create_table(headers, rows):
+    print(tabulate(rows, headers=headers, tablefmt="grid"))
+    
+    '''
+    width = []
+    for i in range(len(header)):
+        width.append(len(header[i]))
+        for row in rows:
+            width[i] = max(width[i], len(str(row[i])))
+    
+    for i in range(len(header)):
+        print(header[i].ljust(width[i]))
+    '''
+
+
+    
 # --- CLI  / parser ---
 
 def build_parser():
@@ -153,9 +174,8 @@ def main():
     print("\n### Scanning ports in alive targets ###\n")
 
     results = scan(alive_ips, port_list)
-    print(results)
     
-    print_result(results)
+    print_summary(results)
 
 if __name__ == "__main__":
     main()
