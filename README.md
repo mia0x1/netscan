@@ -1,6 +1,6 @@
-# network mapper
+# projectname
 
-A Python port scanner to scan IPv4 targets in your homelab / home network
+A Python based port scanner to scan IPv4 targets in your homelab / home network
 
 > **Note:** Only use this on the networks you own or where you have explicit permission to test.
 
@@ -33,7 +33,7 @@ Display help
 python mapper.py -h
 ```
 
-### Basic examples
+### Usage example
 
 Scan a single host:
 
@@ -52,3 +52,16 @@ Scan a subnet:
 ```bash
 python3 mapper.py -s 10.10.0.0/24
 ```
+
+Specify port range:
+
+```bash
+python3 mapper.py -H 10.10.0.1 -p 1-80
+```
+
+Export to JSON:
+
+```bash
+python3 mapper.py -H 10.10.0.1 -p 1-80 --json
+```
+

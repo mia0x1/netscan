@@ -2,9 +2,11 @@
 
 import argparse
 import ipaddress
+import json
 import socket
 import subprocess
 
+from pathlib import PurePath
 from tabulate import tabulate
 
 # --- Target parsing and validation ---
@@ -82,14 +84,14 @@ def alive_check(targets):
     for ip in targets:
         res = subprocess.run(['ping', '-c1', '-i0.1', '-t1', str(ip)], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
         if res.returncode == 0:
-            print(f"{ip} is responding")
+            print(f"[+] alive {ip}")
             alive_ips.append(ip)
     return alive_ips
 
 def scan(alive_ips, port_list):
     ports_dict = {str(ip): {} for ip in alive_ips}
     for ip in alive_ips:
-        print(f"[# Scanning Target]--- {ip}")
+        print(f"[*] {ip}")
         open_ports = scan_ports(ip, port_list)
         for port in open_ports:
             ports_dict[str(ip)][port] = {}
@@ -98,7 +100,7 @@ def scan(alive_ips, port_list):
 
         for port, banner in banners.items():
             ports_dict[str(ip)][port] = {"banner": banner}
-            
+    print("[*] scan complete")
     return(ports_dict)
 
 def scan_ports(ip, port_list):
@@ -139,7 +141,7 @@ def grab_banner(ip, open_ports):
 # --- Output ---
 
 def print_summary(ports_dict):
-    print("\n### Result summary ###\n")
+    print("\n[*] results (summary)\n")
     
     headers = ["HOST", "OPEN PORTS"]
     rows = []
@@ -152,7 +154,7 @@ def print_summary(ports_dict):
     create_table(headers, rows)
 
 def print_details(ports_dict):
-    print("\n### Result details ###\n")
+    print("\n[*] results (details)\n")
     
     headers = ["HOST", "OPEN PORT", "BANNER"]
     rows = []
@@ -168,20 +170,28 @@ def print_details(ports_dict):
 def create_table(headers, rows):
     print(tabulate(rows, headers=headers, tablefmt="fancy_grid", numalign="center"))
 
+def export_json(results, json_path):
+    file_path = PurePath(json_path, "output.json")
+    try:
+        with open(file_path, 'w') as f:
+            json.dump(results, f, indent=2, ensure_ascii=False)
+    except OSError:
+        print("Could not write to file:", file_path)
     
 # --- CLI  / parser ---
 
 def build_parser():
-    parser = argparse.ArgumentParser(description=f"Mandatory: Enter a valid IPv4 Subnet, a range of IP addresses or a single host ip. A port range is optional, per default well-known ports (1-1023 will be scanned.)")
+    parser = argparse.ArgumentParser(description=f"Enter a subnet, IP range or a single host address. A port range is optional, per default well-known ports (1-1023) will be scanned.")
     
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument('-s', '--subnet', type=str, help='A valid IPv4 Subnet in CIDR notatio, i.e. 10.10.1.0/24')
-    group.add_argument('-r', '--range', dest='ip_range', type=str, help='A valid IPv4 Range')
-    group.add_argument('-H', '--host', type=str, help='A single host IP')
+    group.add_argument('-s', '--subnet', type=str, help='A valid IPv4 Subnet in CIDR notation, i.e. 10.10.1.0/24')
+    group.add_argument('-r', '--range', dest='ip_range', type=str, help='A valid IPv4 Range, i.e. 10.10.0.1-10.10.0.20')
+    group.add_argument('-H', '--host', type=str, help='A single host IP, i.e. 10.10.0.5')
 
-    parser.add_argument('-p', '--ports', type=str, default="1-1023", help='Optional: range of valid ports (from 1 to 65535, i.e. 1-80)')
+    parser.add_argument('-p', '--ports', type=str, default="1-1023", metavar="RANGE", help='Optional: range of valid ports (from 1 to 65535, i.e. 1-80)')
     
-    parser.add_argument('-d', '--details', action='store_true', default=False)
+    parser.add_argument('-S', '--summary', action='store_true', default=False, help="Print output summary. Default: detailed Output.")
+    parser.add_argument('-j', '--json', nargs="?", default=None, const=".", metavar="DIR", help="Export results as JSON. Optional: Directory Path. Default: current directory")
 
     return parser
 
@@ -189,9 +199,9 @@ def main():
     parser = build_parser()
     args = parser.parse_args()
 
-    print("### mapper.py is starting ###\n")
+    print("[*] starting mapper.py\n")
  
-    print("### Starting target alive checks ###\n")
+    print("[*] discovery scan (icmp)")
 
     if args.subnet is not None:
         targets = validate_targets(subnet=args.subnet)            
@@ -204,14 +214,17 @@ def main():
 
     alive_ips = alive_check(targets)
 
-    print("\n### Scanning ports in alive targets ###\n")
+    print("\n[*] port scan (tcp connect)")
 
     results = scan(alive_ips, port_list)
     
-    if args.details == True:
-        print_details(results)
-    else:
+    if args.summary == True:
         print_summary(results)
+    else:
+        print_details(results)
+
+    if args.json is not None:
+        export_json(results, args.json)
 
 if __name__ == "__main__":
     main()
