@@ -90,21 +90,51 @@ def scan(alive_ips, port_list):
     ports_dict = {str(ip): {} for ip in alive_ips}
     for ip in alive_ips:
         print(f"[# Scanning Target]--- {ip}")
-        for port in port_list:
-            result = scan_ports(ip, port)
-            if result is True:
-                ports_dict[str(ip)][port] = {}
+        open_ports = scan_ports(ip, port_list)
+        for port in open_ports:
+            ports_dict[str(ip)][port] = {}
+
+        banners = grab_banner(ip, open_ports)
+
+        for port, banner in banners.items():
+            ports_dict[str(ip)][port] = {"banner": banner}
+            
     return(ports_dict)
 
-def scan_ports(ip, port):
+def scan_ports(ip, port_list):
+    open_ports = []
     try:
-        s = socket.socket()
-        s.settimeout(0.5)
-        result = s.connect_ex((str(ip),port))
-        if result == 0:
-            return True # Return True if port is open
+        for port in port_list:
+            s = socket.socket()
+            s.settimeout(0.5)
+            result = s.connect_ex((str(ip),port))
+            if result == 0:
+                open_ports.append(port)
+            s.close()
+        return(open_ports)
     except Exception as e:
         print(e)
+        s.close()
+    finally:
+        s.close()
+
+
+def grab_banner(ip, open_ports):
+    banners = {}
+    for port in open_ports:
+        try:
+            s = socket.socket()
+            s.settimeout(1)
+            s.connect_ex((str(ip),port))
+            banner = s.recv(1024).decode().strip()
+            banners[port] = banner
+        except TimeoutError:
+            banners[port] = None
+        except Exception as e:
+            print(e)
+        finally:
+            s.close()
+    return(banners)
 
 # --- Output ---
 
@@ -121,20 +151,22 @@ def print_summary(ports_dict):
         
     create_table(headers, rows)
 
-def create_table(headers, rows):
-    print(tabulate(rows, headers=headers, tablefmt="grid"))
+def print_details(ports_dict):
+    print("\n### Result details ###\n")
     
-    '''
-    width = []
-    for i in range(len(header)):
-        width.append(len(header[i]))
-        for row in rows:
-            width[i] = max(width[i], len(str(row[i])))
-    
-    for i in range(len(header)):
-        print(header[i].ljust(width[i]))
-    '''
+    headers = ["HOST", "OPEN PORT", "BANNER"]
+    rows = []
+    for host, ports_map in ports_dict.items():
+        for port, info in ports_map.items():
+            banner = info.get("banner")
+            if banner is None:
+                banner = "-"
+            rows.append((host, port, banner))
+    create_table(headers,rows)
 
+
+def create_table(headers, rows):
+    print(tabulate(rows, headers=headers, tablefmt="fancy_grid", numalign="center"))
 
     
 # --- CLI  / parser ---
@@ -148,7 +180,8 @@ def build_parser():
     group.add_argument('-H', '--host', type=str, help='A single host IP')
 
     parser.add_argument('-p', '--ports', type=str, default="1-1023", help='Optional: range of valid ports (from 1 to 65535, i.e. 1-80)')
-    parser.add_argument('-u', '--udp', action='store_true')
+    
+    parser.add_argument('-d', '--details', action='store_true', default=False)
 
     return parser
 
@@ -175,7 +208,10 @@ def main():
 
     results = scan(alive_ips, port_list)
     
-    print_summary(results)
+    if args.details == True:
+        print_details(results)
+    else:
+        print_summary(results)
 
 if __name__ == "__main__":
     main()
