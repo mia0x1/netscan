@@ -35,37 +35,37 @@ pip3 install -r requirements.txt
 Display help:
 
 ```bash
-python mapper.py -h
+python netscan.py -h
 ```
 
 Scan a single host:
 
 ```bash
-python3 mapper.py -H 10.10.0.1
+python3 netscan.py -H 10.10.0.1
 ```
 
 Scan a range of hosts:
 
 ```bash
-python3 mapper.py -r 10.10.0.1-10.10.0.10
+python3 netscan.py -r 10.10.0.1-10.10.0.10
 ```
 
 Scan a subnet:
 
 ```bash
-python3 mapper.py -s 10.10.0.0/24
+python3 netscan.py -s 10.10.0.0/24
 ```
 
 Specify port range:
 
 ```bash
-python3 mapper.py -H 10.10.0.1 -p 1-80
+python3 netscan.py -H 10.10.0.1 -p 1-80
 ```
 
 Export to JSON:
 
 ```bash
-python3 mapper.py -H 10.10.0.1 -p 1-80 --json
+python3 netscan.py -H 10.10.0.1 -p 1-80 --json
 ```
 
 
