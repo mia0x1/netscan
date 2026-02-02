@@ -1,6 +1,6 @@
 # netscan
 
-A small Python-based port scanner to scan IPv4 targets in your homelab or home network
+A small Python-based port scanner for IPv4 targets in your homelab or home network
 
 - ICMP host discovery
 - TCP connect scan
