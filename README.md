@@ -1,8 +1,13 @@
-# projectname
+# netscan
 
-A Python based port scanner to scan IPv4 targets in your homelab / home network
+A small Python-based port scanner to scan IPv4 targets in your homelab or home network
 
-> **Note:** Only use this on the networks you own or where you have explicit permission to test.
+- ICMP host discovery
+- TCP connect scan
+- Banner grabbing (best effort)
+- Optional JSON export
+
+> **Disclaimer:** Only use this on networks you own or where you have explicit permission to test.
 
 ## Requirements
 
@@ -10,7 +15,7 @@ A Python based port scanner to scan IPv4 targets in your homelab / home network
 - Linux or macOS
 - For dependencies see `requirements.txt`
 
-## Setup
+## Installation
 
 ### Create a virtual environment
 
@@ -27,13 +32,11 @@ pip3 install -r requirements.txt
 
 ## Usage
 
-Display help
+Display help:
 
 ```bash
 python mapper.py -h
 ```
-
-### Usage example
 
 Scan a single host:
 
@@ -65,3 +68,14 @@ Export to JSON:
 python3 mapper.py -H 10.10.0.1 -p 1-80 --json
 ```
 
+
+## Notes and Limitations
+
+- Hosts might be missed due to failing ICMP discovery
+- Banner grabbing is still passive and best effort
+- Large subnets will take long time to scan
+- Windows is currently not supported
+
+## License
+
+MIT

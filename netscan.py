@@ -5,8 +5,11 @@ import ipaddress
 import json
 import socket
 import subprocess
+import sys
+
 
 from pathlib import PurePath
+
 from tabulate import tabulate
 
 # --- Target parsing and validation ---
@@ -26,10 +29,12 @@ def validate_targets(subnet=None, ip_range=None, host=None):
 
     elif ip_range is not None:
         try:
-            split_range = ip_range.split("-")
+            split_range = ip_range.split("-", 1)
             start_ip = ipaddress.IPv4Address(split_range[0])
             end_ip = ipaddress.IPv4Address(split_range[1])
-            targets = (ipaddress.IPv4Address(i) for i in range(int(start_ip), int(end_ip + 1)))
+            if start_ip > end_ip:
+                raise ValueError(f"Start IP {start_ip} is greater than end IP {end_ip}")
+            targets = (ipaddress.IPv4Address(i) for i in range(int(start_ip), int(end_ip) + 1))
         except ValueError as e:
             raise ValueError(f"Invalid IP range: {e}")
         
@@ -79,10 +84,17 @@ def validate_ports(ports_input):
 
 # --- Discovery / Scanning ---
 
-def alive_check(targets):
+def alive_check(targets, os_name):
     alive_ips = []
+
+    if os_name == "linux":
+        ping_args = ["-c1","-W1"]
+    elif os_name == "osx":
+        ping_args = ["-c1", "-t1"]
+    
     for ip in targets:
-        res = subprocess.run(['ping', '-c1', '-i0.1', '-t1', str(ip)], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        ping_command = ["ping"] + ping_args + [str(ip)]
+        res = subprocess.run(ping_command, stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)   
         if res.returncode == 0:
             print(f"[+] alive {ip}")
             alive_ips.append(ip)
@@ -95,42 +107,42 @@ def scan(alive_ips, port_list):
         open_ports = scan_ports(ip, port_list)
         for port in open_ports:
             ports_dict[str(ip)][port] = {}
-
+        
         banners = grab_banner(ip, open_ports)
-
         for port, banner in banners.items():
-            ports_dict[str(ip)][port] = {"banner": banner}
+            ports_dict[str(ip)][port]["banner"] = banner
     print("[*] scan complete")
     return(ports_dict)
 
 def scan_ports(ip, port_list):
     open_ports = []
-    try:
-        for port in port_list:
-            s = socket.socket()
+    for port in port_list:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
             s.settimeout(0.5)
             result = s.connect_ex((str(ip),port))
             if result == 0:
                 open_ports.append(port)
+        except Exception as e:
+            pass
+        finally:
             s.close()
-        return(open_ports)
-    except Exception as e:
-        print(e)
-        s.close()
-    finally:
-        s.close()
+    return(open_ports)
 
 
 def grab_banner(ip, open_ports):
     banners = {}
     for port in open_ports:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
-            s = socket.socket()
             s.settimeout(1)
             s.connect_ex((str(ip),port))
             banner = s.recv(1024).decode().strip()
-            banners[port] = banner
-        except TimeoutError:
+            if banner:
+                banners[port] = banner
+            else:
+                banners[port] = None
+        except socket.timeout:
             banners[port] = None
         except Exception as e:
             print(e)
@@ -175,8 +187,8 @@ def export_json(results, json_path):
     try:
         with open(file_path, 'w') as f:
             json.dump(results, f, indent=2, ensure_ascii=False)
-    except OSError:
-        print("Could not write to file:", file_path)
+    except OSError as e:
+        print(f"Could not write file to path: {file_path}. Error: {e}")
     
 # --- CLI  / parser ---
 
@@ -194,10 +206,23 @@ def build_parser():
     parser.add_argument('-j', '--json', nargs="?", default=None, const=".", metavar="DIR", help="Export results as JSON. Optional: Directory Path. Default: current directory")
 
     return parser
-
+       
 def main():
+ 
+
     parser = build_parser()
     args = parser.parse_args()
+
+    if sys.platform == "linux":
+        os_name="linux"
+    elif sys.platform == "darwin":
+        os_name="osx"
+    elif sys.platform == "win32":
+        parser.print_help()
+        raise NotImplementedError("no win support atm :(. Please use Linux or macOS")
+    else:
+        parser.print_help()
+        raise NotImplementedError("your OS is not supported :(. Please use Linux or macOS")
 
     print("[*] starting mapper.py\n")
  
@@ -212,13 +237,13 @@ def main():
 
     port_list = validate_ports(args.ports)
 
-    alive_ips = alive_check(targets)
+    alive_ips = alive_check(targets, os_name)
 
     print("\n[*] port scan (tcp connect)")
 
     results = scan(alive_ips, port_list)
     
-    if args.summary == True:
+    if args.summary:
         print_summary(results)
     else:
         print_details(results)
